@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Catch Game - Reliable Yellow Life Blocks</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #111;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+    #game {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+    #player {
+      position: absolute;
+      width: 80px;
+      height: 20px;
+      background: #3498db;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+    .block {
+      position: absolute;
+      width: 30px;
+      height: 30px;
+      top: 0;
+    }
+    .bullet {
+      position: absolute;
+      width: 6px;
+      height: 12px;
+      background: yellow;
+    }
+    #ui {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-size: 20px;
+    }
+    #gameOver {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 40px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<div id="game">
+  <div id="player"></div>
+  <div id="ui">Score: 0 | Lives: 3</div>
+  <div id="gameOver">GAME OVER</div>
+</div>
+
+<script>
+  const player = document.getElementById("player");
+  const game = document.getElementById("game");
+  const ui = document.getElementById("ui");
+  const gameOverText = document.getElementById("gameOver");
+
+  let playerX = window.innerWidth / 2 - 40;
+  let playerWidth = 80;
+
+  let score = 0;
+  let lives = 3;
+  let gameRunning = true;
+
+  let fallSpeed = 2.8;
+  let playerSpeed = 6.5;
+
+  let leftPressed = false;
+  let rightPressed = false;
+
+  let lastMilestone = 0;
+
+  const blocks = [];
+  const bullets = [];
+
+  // 🟡 Yellow control system
+  let yellowActive = false;
+  let yellowPending = false;
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") leftPressed = true;
+    if (e.key === "ArrowRight") rightPressed = true;
+    if (e.key === "ArrowUp") shoot();
+  });
+
+  document.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft") leftPressed = false;
+    if (e.key === "ArrowRight") rightPressed = false;
+  });
+
+  function movePlayer() {
+    if (!gameRunning) return;
+
+    if (leftPressed) playerX -= playerSpeed;
+    if (rightPressed) playerX += playerSpeed;
+
+    playerX = Math.max(0, Math.min(window.innerWidth - playerWidth, playerX));
+    player.style.left = playerX + "px";
+
+    requestAnimationFrame(movePlayer);
+  }
+
+  movePlayer();
+
+  function updateUI() {
+    ui.textContent = "Score: " + score + " | Lives: " + lives;
+  }
+
+  function endGame() {
+    gameRunning = false;
+    gameOverText.style.display = "block";
+  }
+
+  function shoot() {
+    if (!gameRunning) return;
+
+    const bullet = document.createElement("div");
+    bullet.classList.add("bullet");
+
+    const rect = player.getBoundingClientRect();
+
+    let x = rect.left + rect.width / 2 - 3;
+    let y = rect.top - 10;
+
+    bullet.style.left = x + "px";
+    bullet.style.top = y + "px";
+
+    game.appendChild(bullet);
+
+    bullets.push({ el: bullet, x, y });
+  }
+
+  function updateBullets() {
+    bullets.forEach((b, bi) => {
+      b.y -= 8;
+      b.el.style.top = b.y + "px";
+
+      if (b.y < 0) {
+        b.el.remove();
+        bullets.splice(bi, 1);
+      }
+    });
+  }
+
+  function createBlock() {
+    if (!gameRunning) return;
+
+    const block = document.createElement("div");
+    block.classList.add("block");
+
+    let type;
+
+    // 🟡 GUARANTEED clutch system
+    if (lives === 1 && yellowPending && !yellowActive) {
+      type = "yellow";
+      yellowActive = true;
+      yellowPending = false;
+    }
+    else if (score >= 10 && Math.floor(score / 10) > lastMilestone) {
+      type = "blue";
+      lastMilestone = Math.floor(score / 10);
+    }
+    else {
+      type = Math.random() < 0.75 ? "green" : "red";
+    }
+
+    let color =
+      type === "green" ? "#2ecc71" :
+      type === "red" ? "#e74c3c" :
+      type === "blue" ? "#3498db" :
+      "#f1c40f";
+
+    // ✅ balanced spawn zone (no extreme edges)
+    let margin = 80;
+    let x = margin + Math.random() * (window.innerWidth - margin * 2);
+
+    let y = 0;
+
+    let speed =
+      type === "yellow" ? fallSpeed * 1.4 :
+      (type === "red" || type === "green") ? fallSpeed * 0.9 :
+      fallSpeed;
+
+    block.style.left = x + "px";
+    block.style.background = color;
+    game.appendChild(block);
+
+    blocks.push({ el: block, x, y, type, speed });
+  }
+
+  function updateBlocks() {
+    blocks.forEach((b, i) => {
+      b.y += b.speed;
+      b.el.style.top = b.y + "px";
+
+      const playerRect = player.getBoundingClientRect();
+      const blockRect = b.el.getBoundingClientRect();
+
+      // Catch logic
+      if (
+        blockRect.left < playerRect.right &&
+        blockRect.right > playerRect.left &&
+        blockRect.top < playerRect.bottom &&
+        blockRect.bottom > playerRect.top
+      ) {
+        if (b.type === "green") {
+          score++;
+        }
+
+        if (b.type === "red") {
+          lives--;
+          if (lives === 1) yellowPending = true;
+        }
+
+        if (b.type === "blue") {
+          playerWidth = Math.min(playerWidth + 10, 160);
+          player.style.width = playerWidth + "px";
+        }
+
+        if (b.type === "yellow") {
+          lives++;
+          yellowActive = false;
+        }
+
+        b.el.remove();
+        blocks.splice(i, 1);
+        updateUI();
+      }
+
+      // Missed blocks
+      if (b.y > window.innerHeight) {
+        if (b.type === "green") lives--;
+
+        if (b.type === "red" && lives > 1) {
+          lives--;
+          if (lives === 1) yellowPending = true;
+        }
+
+        if (b.type === "yellow") yellowActive = false;
+
+        b.el.remove();
+        blocks.splice(i, 1);
+        updateUI();
+      }
+
+      // Bullet collision
+      bullets.forEach((bullet, bi) => {
+        const bulletRect = bullet.el.getBoundingClientRect();
+
+        if (
+          bulletRect.left < blockRect.right &&
+          bulletRect.right > blockRect.left &&
+          bulletRect.top < blockRect.bottom &&
+          bulletRect.bottom > blockRect.top
+        ) {
+          if (b.type === "red") {
+            score++;
+            updateUI();
+          }
+
+          if (b.type === "yellow") yellowActive = false;
+
+          bullet.el.remove();
+          b.el.remove();
+
+          bullets.splice(bi, 1);
+          blocks.splice(i, 1);
+        }
+      });
+    });
+
+    if (lives <= 0) endGame();
+  }
+
+  setInterval(createBlock, 1500);
+
+  setInterval(() => {
+    if (!gameRunning) return;
+
+    fallSpeed += 0.1;
+    playerSpeed += 0.05;
+
+  }, 1000);
+
+  function gameLoop() {
+    if (!gameRunning) return;
+
+    updateBullets();
+    updateBlocks();
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  gameLoop();
+</script>
+
+</body>
+</html><!DOCTYPE HTML>
+
+<html>
+
+<head>
+  <title>Untitled</title>
+</head>
+
+<body>
+
+</body>
+
+</html>
